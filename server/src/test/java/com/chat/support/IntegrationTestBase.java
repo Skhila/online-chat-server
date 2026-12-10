@@ -8,7 +8,11 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.test.web.support.WebTestUtils;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.context.WebApplicationContext;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -23,10 +27,14 @@ public abstract class IntegrationTestBase {
     @Autowired protected MockMvc mvc;
     @Autowired protected MutableClock clock;
     @Autowired protected JdbcTemplate jdbc;
+    @Autowired private WebApplicationContext wac;
 
     @BeforeEach
     void resetState() {
         jdbc.execute("TRUNCATE app_user, user_session, password_reset_token CASCADE");
         clock.reset();
+        // csrf() test post-processor swaps the shared CsrfFilter repository and leaks into later tests; restore it.
+        WebTestUtils.setCsrfTokenRepository(
+                new MockHttpServletRequest(wac.getServletContext()), CookieCsrfTokenRepository.withHttpOnlyFalse());
     }
 }
