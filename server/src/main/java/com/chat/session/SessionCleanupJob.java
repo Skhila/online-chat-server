@@ -1,6 +1,7 @@
 package com.chat.session;
 
 import com.chat.auth.LoginThrottle;
+import com.chat.auth.PasswordResetTokenRepository;
 import java.time.Clock;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
@@ -17,8 +18,11 @@ public class SessionCleanupJob {
     private final UserSessionRepository sessions;
     private final Clock clock;
     private final LoginThrottle loginThrottle;
+    private final PasswordResetTokenRepository resetTokens;
 
-    public SessionCleanupJob(UserSessionRepository sessions, Clock clock, LoginThrottle loginThrottle) {
+    public SessionCleanupJob(UserSessionRepository sessions, Clock clock, LoginThrottle loginThrottle,
+            PasswordResetTokenRepository resetTokens) {
+        this.resetTokens = resetTokens;
         this.sessions = sessions;
         this.clock = clock;
         this.loginThrottle = loginThrottle;
@@ -28,7 +32,8 @@ public class SessionCleanupJob {
     @Transactional
     public int purgeExpired() {
         int n = sessions.deleteByExpiresAtLessThanEqual(clock.instant());
-        log.info("Purged {} expired sessions", n);
+        int t = resetTokens.deleteExpired(clock.instant());
+        log.info("Purged {} expired sessions and {} expired reset tokens", n, t);
         return n;
     }
 

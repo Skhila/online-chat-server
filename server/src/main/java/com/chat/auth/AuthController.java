@@ -5,6 +5,9 @@ import com.chat.auth.dto.LoginRequest;
 import com.chat.auth.dto.LoginResponse;
 import com.chat.auth.dto.RegisterRequest;
 import com.chat.auth.dto.RegisterResponse;
+import com.chat.auth.dto.ResetPasswordRequest;
+import com.chat.auth.dto.ResetRequest;
+import com.chat.session.CreatedSession;
 import com.chat.session.AuthPrincipal;
 import com.chat.session.SessionCookies;
 import com.chat.session.SessionService;
@@ -32,9 +35,11 @@ public class AuthController {
     private final SessionCookies cookies;
     private final SessionService sessions;
     private final PasswordService passwords;
+    private final PasswordResetService resets;
 
     public AuthController(RegistrationService registration, LoginService loginService, SessionCookies cookies,
-            SessionService sessions, PasswordService passwords) {
+            SessionService sessions, PasswordService passwords, PasswordResetService resets) {
+        this.resets = resets;
         this.passwords = passwords;
         this.sessions = sessions;
         this.registration = registration;
@@ -81,5 +86,21 @@ public class AuthController {
             @Valid @RequestBody ChangePasswordRequest req) {
         passwords.change(me.userId(), req.currentPassword(), req.newPassword());
         return ResponseEntity.noContent().build();
+    }
+
+    /** Always 202 with an empty body, whatever the input or whether the account exists (no enumeration). */
+    @PostMapping("/password/reset-request")
+    ResponseEntity<Void> resetRequest(@RequestBody(required = false) ResetRequest req) {
+        resets.requestReset(req == null ? null : req.email());
+        return ResponseEntity.accepted().build();
+    }
+
+    @PostMapping("/password/reset")
+    ResponseEntity<Void> reset(@Valid @RequestBody ResetPasswordRequest req, HttpServletRequest http) {
+        CreatedSession s = resets.resetPassword(req.token(), req.newPassword(),
+                http.getHeader(HttpHeaders.USER_AGENT), http.getRemoteAddr());
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, cookies.issue(s.token(), s.persistent(), http.isSecure()).toString())
+                .build();
     }
 }
