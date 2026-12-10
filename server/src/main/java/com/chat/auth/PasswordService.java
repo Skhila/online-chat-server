@@ -26,7 +26,7 @@ public class PasswordService {
     public void change(UUID userId, String currentPassword, String newPassword) {
         AppUser user = users.findById(userId)
                 .orElseThrow(() -> new ApiException(ErrorCode.WRONG_PASSWORD, "currentPassword", "Current password is incorrect"));
-        if (user.getPasswordHash() == null || !encoder.matches(currentPassword, user.getPasswordHash())) {
+        if (user.getStatus() != com.chat.user.UserStatus.ACTIVE || user.getPasswordHash() == null || !encoder.matches(currentPassword, user.getPasswordHash())) {
             throw new ApiException(ErrorCode.WRONG_PASSWORD, "currentPassword", "Current password is incorrect");
         }
         PasswordPolicy.check("newPassword", newPassword);

@@ -71,11 +71,19 @@ public class PasswordResetService {
             throw invalid();
         }
         UUID userId = consumed.get(0);
-        AppUser user = users.findById(userId).orElseThrow(PasswordResetService::invalid);
+        AppUser user = users.findById(userId)
+                .filter(u -> u.getStatus() == com.chat.user.UserStatus.ACTIVE)
+                .orElseThrow(PasswordResetService::invalid);
         user.setPasswordHash(encoder.encode(newPassword));
         CreatedSession created = sessions.create(userId, false, userAgent, ip);
         sessions.revokeAllExcept(userId, created.sessionId());
         return created;
+    }
+
+    /** Account deletion removes every reset token of the user (R1.12 AC2); inside the deletion transaction. */
+    @org.springframework.context.event.EventListener
+    void onAccountDeleting(com.chat.user.AccountDeletingEvent e) {
+        tokens.deleteAllByUserId(e.userId());
     }
 
     private static ApiException invalid() {

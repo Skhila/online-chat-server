@@ -120,6 +120,12 @@ public class SessionService {
         return ids;
     }
 
+    /** Account deletion ends every session (R1.11 AC1); runs inside the deletion transaction. */
+    @org.springframework.context.event.EventListener
+    void onAccountDeleting(com.chat.user.AccountDeletingEvent e) {
+        revokeAllExcept(e.userId(), null);
+    }
+
     /** Parses an IP literal without ever triggering a DNS lookup; anything else is stored as null. */
     static InetAddress parseIp(String ip) {
         if (ip == null || !(IPV4.matcher(ip).matches() || IPV6.matcher(ip).matches())) {

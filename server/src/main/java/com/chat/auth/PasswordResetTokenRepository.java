@@ -11,6 +11,10 @@ import org.springframework.data.repository.query.Param;
 public interface PasswordResetTokenRepository extends JpaRepository<PasswordResetToken, UUID> {
 
     @Modifying
+    @Query("delete from PasswordResetToken t where t.userId = :userId")
+    int deleteAllByUserId(@Param("userId") UUID userId);
+
+    @Modifying
     @Query("delete from PasswordResetToken t where t.userId = :userId and t.usedAt is null")
     int deleteUnusedByUserId(@Param("userId") UUID userId);
 
