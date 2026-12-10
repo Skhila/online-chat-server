@@ -1,5 +1,6 @@
 package com.chat.auth;
 
+import com.chat.auth.dto.ChangePasswordRequest;
 import com.chat.auth.dto.LoginRequest;
 import com.chat.auth.dto.LoginResponse;
 import com.chat.auth.dto.RegisterRequest;
@@ -15,6 +16,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -29,9 +31,11 @@ public class AuthController {
     private final LoginService loginService;
     private final SessionCookies cookies;
     private final SessionService sessions;
+    private final PasswordService passwords;
 
     public AuthController(RegistrationService registration, LoginService loginService, SessionCookies cookies,
-            SessionService sessions) {
+            SessionService sessions, PasswordService passwords) {
+        this.passwords = passwords;
         this.sessions = sessions;
         this.registration = registration;
         this.loginService = loginService;
@@ -69,5 +73,13 @@ public class AuthController {
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookie)
                 .body(new LoginResponse(UserView.of(r.user()), r.session().sessionId()));
+    }
+
+    /** Does not touch sessions (R1.8 AC3). */
+    @PostMapping("/password/change")
+    ResponseEntity<Void> changePassword(@AuthenticationPrincipal AuthPrincipal me,
+            @Valid @RequestBody ChangePasswordRequest req) {
+        passwords.change(me.userId(), req.currentPassword(), req.newPassword());
+        return ResponseEntity.noContent().build();
     }
 }
