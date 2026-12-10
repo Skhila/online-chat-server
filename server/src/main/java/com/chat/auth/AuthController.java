@@ -12,7 +12,7 @@ import com.chat.session.AuthPrincipal;
 import com.chat.session.SessionCookies;
 import com.chat.session.SessionService;
 import com.chat.user.AppUser;
-import com.chat.user.UserView;
+import com.chat.user.MeView;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
@@ -77,7 +77,7 @@ public class AuthController {
         String cookie = cookies.issue(r.session().token(), r.session().persistent(), http.isSecure()).toString();
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookie)
-                .body(new LoginResponse(UserView.of(r.user()), r.session().sessionId()));
+                .body(new LoginResponse(MeView.of(r.user()), r.session().sessionId()));
     }
 
     /** Does not touch sessions (R1.8 AC3). */

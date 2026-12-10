@@ -17,16 +17,13 @@ class UserViewTest {
         AppUser u = alice();
         u.tombstone(Instant.parse("2026-02-01T00:00:00Z"));
         UserView v = UserView.of(u);
-        assertThat(v.id()).isEqualTo(u.getId());
-        assertThat(v.username()).isEqualTo("deleted user");
-        assertThat(v.deleted()).isTrue();
-        assertThat(v.email()).isNull();
+        assertThat(v).isEqualTo(new UserView(u.getId(), "deleted user", true));
     }
 
     @Test
     void activeUserRendersOwnName() {
-        UserView v = UserView.of(alice());
-        assertThat(v.username()).isEqualTo("Alice");
-        assertThat(v.deleted()).isFalse();
+        AppUser a = alice();
+        UserView v = UserView.of(a);
+        assertThat(v).isEqualTo(new UserView(a.getId(), "Alice", false));
     }
 }

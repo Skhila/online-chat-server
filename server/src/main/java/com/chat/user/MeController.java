@@ -29,10 +29,10 @@ public class MeController {
     }
 
     @GetMapping("/api/me")
-    UserView me(@AuthenticationPrincipal AuthPrincipal me) {
+    MeView me(@AuthenticationPrincipal AuthPrincipal me) {
         return users.findById(me.userId())
                 .filter(u -> u.getStatus() == UserStatus.ACTIVE)
-                .map(UserView::of)
+                .map(MeView::of)
                 .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHENTICATED, "Authentication required"));
     }
 
