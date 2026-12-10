@@ -4,7 +4,9 @@ import com.chat.auth.dto.LoginRequest;
 import com.chat.auth.dto.LoginResponse;
 import com.chat.auth.dto.RegisterRequest;
 import com.chat.auth.dto.RegisterResponse;
+import com.chat.session.AuthPrincipal;
 import com.chat.session.SessionCookies;
+import com.chat.session.SessionService;
 import com.chat.user.AppUser;
 import com.chat.user.UserView;
 import jakarta.servlet.http.HttpServletRequest;
@@ -12,6 +14,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -25,8 +28,11 @@ public class AuthController {
     private final RegistrationService registration;
     private final LoginService loginService;
     private final SessionCookies cookies;
+    private final SessionService sessions;
 
-    public AuthController(RegistrationService registration, LoginService loginService, SessionCookies cookies) {
+    public AuthController(RegistrationService registration, LoginService loginService, SessionCookies cookies,
+            SessionService sessions) {
+        this.sessions = sessions;
         this.registration = registration;
         this.loginService = loginService;
         this.cookies = cookies;
@@ -42,6 +48,17 @@ public class AuthController {
     ResponseEntity<RegisterResponse> register(@Valid @RequestBody RegisterRequest req) {
         AppUser u = registration.register(req);
         return ResponseEntity.status(HttpStatus.CREATED).body(new RegisterResponse(u.getId(), u.getUsername()));
+    }
+
+    /** Revokes only the current session when authenticated; always clears the cookie and returns 204. */
+    @PostMapping("/logout")
+    ResponseEntity<Void> logout(Authentication auth, HttpServletRequest http) {
+        if (auth != null && auth.getPrincipal() instanceof AuthPrincipal p) {
+            sessions.revoke(p.sessionId());
+        }
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, cookies.clear(http.isSecure()).toString())
+                .build();
     }
 
     @PostMapping("/login")

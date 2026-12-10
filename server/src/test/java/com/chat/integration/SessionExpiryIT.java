@@ -80,7 +80,29 @@ class SessionExpiryIT extends IntegrationTestBase {
     }
 
     @Test
-    void idleNeverLogsOut() throws Exception {
+    void concurrentRequestsWithSameExpiredCookieBoth401() throws Exception {
+        Cookie sid = loginAlice(true);
+        clock.advance(Duration.ofDays(30).plusSeconds(1));
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.Callable<Integer> call = () -> {
+                go.await();
+                return mvc.perform(get("/api/me").cookie(sid)).andReturn().getResponse().getStatus();
+            };
+            var f1 = pool.submit(call);
+            var f2 = pool.submit(call);
+            go.countDown();
+            assertThat(f1.get()).isEqualTo(401);
+            assertThat(f2.get()).isEqualTo(401);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM user_session", Integer.class)).isZero();
+    }
+
+    @Test
+    void idleNeverLogsOut()throws Exception {
         Cookie sid = loginAlice(false);
         clock.advance(Duration.ofSeconds(61));
         me(sid, 200);

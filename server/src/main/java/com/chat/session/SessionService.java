@@ -7,7 +7,9 @@ import java.net.InetAddress;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import org.springframework.context.ApplicationEventPublisher;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
@@ -26,8 +28,11 @@ public class SessionService {
     private final UserSessionRepository sessions;
     private final ChatProperties props;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
-    public SessionService(UserSessionRepository sessions, ChatProperties props, Clock clock) {
+    public SessionService(UserSessionRepository sessions, ChatProperties props, Clock clock,
+            ApplicationEventPublisher events) {
+        this.events = events;
         this.sessions = sessions;
         this.props = props;
         this.clock = clock;
@@ -56,7 +61,7 @@ public class SessionService {
         UserSession s = found.get();
         Instant now = clock.instant();
         if (!s.getExpiresAt().isAfter(now)) {
-            sessions.delete(s);
+            sessions.deleteByIdIfPresent(s.getId());
             return Optional.empty();
         }
         boolean refreshed = false;
@@ -66,6 +71,22 @@ public class SessionService {
             refreshed = true;
         }
         return Optional.of(new Authenticated(new AuthPrincipal(s.getUserId(), s.getId()), s.isPersistent(), refreshed));
+    }
+
+    /**
+     * Deletes one session and publishes {@link SessionsRevokedEvent} (for AFTER_COMMIT listeners) only if this
+     * call actually removed the row; safe against concurrent deletion.
+     */
+    @Transactional
+    public void revoke(UUID sessionId) {
+        Optional<UserSession> found = sessions.findById(sessionId);
+        if (found.isEmpty()) {
+            return;
+        }
+        UUID userId = found.get().getUserId();
+        if (sessions.deleteByIdIfPresent(sessionId) > 0) {
+            events.publishEvent(new SessionsRevokedEvent(userId, List.of(sessionId)));
+        }
     }
 
     /** Parses an IP literal without ever triggering a DNS lookup; anything else is stored as null. */
