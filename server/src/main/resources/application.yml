@@ -15,4 +15,5 @@ spring:
 server:
   forward-headers-strategy: native
 chat:
+  cleanup-cron: ${CLEANUP_CRON:0 0 3 * * *}
   base-url: ${APP_BASE_URL:http://localhost:8080}

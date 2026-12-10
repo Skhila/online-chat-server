@@ -5,6 +5,7 @@ import com.chat.common.Ids;
 import com.chat.common.SecureTokens;
 import java.net.InetAddress;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,6 +20,8 @@ public class SessionService {
     private static final Pattern TOKEN_FORMAT = Pattern.compile("^[A-Za-z0-9_-]{43}$");
     private static final Pattern IPV4 = Pattern.compile("^\\d{1,3}(\\.\\d{1,3}){3}$");
     private static final Pattern IPV6 = Pattern.compile("^[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*$");
+
+    private static final Duration LAST_SEEN_GRANULARITY = Duration.ofSeconds(60);
 
     private final UserSessionRepository sessions;
     private final ChatProperties props;
@@ -41,13 +44,28 @@ public class SessionService {
     }
 
     /** Looks up a session by the SHA-256 of its token. Any malformed token yields empty. */
-    @Transactional(readOnly = true)
+    @Transactional
     public Optional<Authenticated> authenticate(String token) {
         if (token == null || !TOKEN_FORMAT.matcher(token).matches()) {
             return Optional.empty();
         }
-        return sessions.findByTokenHash(SecureTokens.sha256(token))
-                .map(s -> new Authenticated(new AuthPrincipal(s.getUserId(), s.getId()), s.isPersistent(), false));
+        Optional<UserSession> found = sessions.findByTokenHash(SecureTokens.sha256(token));
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        UserSession s = found.get();
+        Instant now = clock.instant();
+        if (!s.getExpiresAt().isAfter(now)) {
+            sessions.delete(s);
+            return Optional.empty();
+        }
+        boolean refreshed = false;
+        if (!now.isBefore(s.getLastSeenAt().plus(LAST_SEEN_GRANULARITY))) {
+            s.setLastSeenAt(now);
+            s.setExpiresAt(now.plus(props.sessionTtl()));
+            refreshed = true;
+        }
+        return Optional.of(new Authenticated(new AuthPrincipal(s.getUserId(), s.getId()), s.isPersistent(), refreshed));
     }
 
     /** Parses an IP literal without ever triggering a DNS lookup; anything else is stored as null. */
