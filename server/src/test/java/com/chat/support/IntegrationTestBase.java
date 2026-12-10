@@ -1,5 +1,6 @@
 package com.chat.support;
 
+import com.chat.auth.LoginThrottle;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -27,6 +28,7 @@ public abstract class IntegrationTestBase {
     @Autowired protected MockMvc mvc;
     @Autowired protected MutableClock clock;
     @Autowired protected JdbcTemplate jdbc;
+    @Autowired private LoginThrottle loginThrottle;
     @Autowired private WebApplicationContext wac;
     @Autowired private CsrfTokenRepository csrfTokenRepository;
 
@@ -34,6 +36,7 @@ public abstract class IntegrationTestBase {
     void resetState() {
         jdbc.execute("TRUNCATE app_user, user_session, password_reset_token CASCADE");
         clock.reset();
+        loginThrottle.clearAll();
         // csrf() test post-processor swaps the shared CsrfFilter repository and leaks into later tests; restore it.
         WebTestUtils.setCsrfTokenRepository(
                 new MockHttpServletRequest(wac.getServletContext()), csrfTokenRepository);

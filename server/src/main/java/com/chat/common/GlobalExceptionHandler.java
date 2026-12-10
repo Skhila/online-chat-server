@@ -1,7 +1,9 @@
 package com.chat.common;
 
+import com.chat.auth.TooManyAttemptsException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -14,6 +16,14 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(TooManyAttemptsException.class)
+    ResponseEntity<ApiError> handleThrottled(TooManyAttemptsException e) {
+        long seconds = Math.max(1, e.retryAfter().toSeconds());
+        return ResponseEntity.status(e.code().status())
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(seconds))
+                .body(ApiError.of(e.code(), e.getMessage(), e.field()));
+    }
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<ApiError> handleApi(ApiException e) {
