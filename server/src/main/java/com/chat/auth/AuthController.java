@@ -1,9 +1,15 @@
 package com.chat.auth;
 
+import com.chat.auth.dto.LoginRequest;
+import com.chat.auth.dto.LoginResponse;
 import com.chat.auth.dto.RegisterRequest;
 import com.chat.auth.dto.RegisterResponse;
+import com.chat.session.SessionCookies;
 import com.chat.user.AppUser;
+import com.chat.user.UserView;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,9 +23,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final RegistrationService registration;
+    private final LoginService loginService;
+    private final SessionCookies cookies;
 
-    public AuthController(RegistrationService registration) {
+    public AuthController(RegistrationService registration, LoginService loginService, SessionCookies cookies) {
         this.registration = registration;
+        this.loginService = loginService;
+        this.cookies = cookies;
     }
 
     /** Issues the XSRF-TOKEN cookie (via CsrfCookieFilter); no body. */
@@ -32,5 +42,15 @@ public class AuthController {
     ResponseEntity<RegisterResponse> register(@Valid @RequestBody RegisterRequest req) {
         AppUser u = registration.register(req);
         return ResponseEntity.status(HttpStatus.CREATED).body(new RegisterResponse(u.getId(), u.getUsername()));
+    }
+
+    @PostMapping("/login")
+    ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest req, HttpServletRequest http) {
+        LoginService.LoginResult r = loginService.login(req.email(), req.password(), req.keepSignedIn(),
+                http.getHeader(HttpHeaders.USER_AGENT), http.getRemoteAddr());
+        String cookie = cookies.issue(r.session().token(), r.session().persistent(), http.isSecure()).toString();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, cookie)
+                .body(new LoginResponse(UserView.of(r.user()), r.session().sessionId()));
     }
 }

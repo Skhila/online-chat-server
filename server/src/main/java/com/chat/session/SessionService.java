@@ -1,0 +1,64 @@
+package com.chat.session;
+
+import com.chat.common.ChatProperties;
+import com.chat.common.Ids;
+import com.chat.common.SecureTokens;
+import java.net.InetAddress;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class SessionService {
+
+    /** 32 bytes base64url without padding is exactly 43 characters. */
+    private static final Pattern TOKEN_FORMAT = Pattern.compile("^[A-Za-z0-9_-]{43}$");
+    private static final Pattern IPV4 = Pattern.compile("^\\d{1,3}(\\.\\d{1,3}){3}$");
+    private static final Pattern IPV6 = Pattern.compile("^[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*$");
+
+    private final UserSessionRepository sessions;
+    private final ChatProperties props;
+    private final Clock clock;
+
+    public SessionService(UserSessionRepository sessions, ChatProperties props, Clock clock) {
+        this.sessions = sessions;
+        this.props = props;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public CreatedSession create(UUID userId, boolean persistent, String userAgent, String ip) {
+        String token = SecureTokens.generate();
+        Instant now = clock.instant();
+        UserSession s = new UserSession(Ids.newId(), userId, SecureTokens.sha256(token), userAgent,
+                parseIp(ip), persistent, now, now.plus(props.sessionTtl()));
+        sessions.save(s);
+        return new CreatedSession(s.getId(), token, persistent);
+    }
+
+    /** Looks up a session by the SHA-256 of its token. Any malformed token yields empty. */
+    @Transactional(readOnly = true)
+    public Optional<Authenticated> authenticate(String token) {
+        if (token == null || !TOKEN_FORMAT.matcher(token).matches()) {
+            return Optional.empty();
+        }
+        return sessions.findByTokenHash(SecureTokens.sha256(token))
+                .map(s -> new Authenticated(new AuthPrincipal(s.getUserId(), s.getId()), s.isPersistent(), false));
+    }
+
+    /** Parses an IP literal without ever triggering a DNS lookup; anything else is stored as null. */
+    static InetAddress parseIp(String ip) {
+        if (ip == null || !(IPV4.matcher(ip).matches() || IPV6.matcher(ip).matches())) {
+            return null;
+        }
+        try {
+            return InetAddress.getByName(ip);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+}
