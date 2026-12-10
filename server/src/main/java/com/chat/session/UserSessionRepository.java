@@ -1,6 +1,7 @@
 package com.chat.session;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -16,4 +17,24 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
     @Modifying
     @org.springframework.data.jpa.repository.Query("delete from UserSession s where s.id = :id")
     int deleteByIdIfPresent(@org.springframework.data.repository.query.Param("id") UUID id);
+
+    List<UserSession> findByUserIdOrderByLastSeenAtDesc(UUID userId);
+
+    /** Bulk delete scoped to the owner: returns 0 when the row is absent or belongs to someone else. */
+    @Modifying
+    @org.springframework.data.jpa.repository.Query("delete from UserSession s where s.id = :id and s.userId = :userId")
+    int deleteByIdAndUserIdIfPresent(@org.springframework.data.repository.query.Param("id") UUID id,
+            @org.springframework.data.repository.query.Param("userId") UUID userId);
+
+    @org.springframework.data.jpa.repository.Query("select s.id from UserSession s where s.userId = :userId")
+    List<UUID> findIdsByUserId(@org.springframework.data.repository.query.Param("userId") UUID userId);
+
+    @org.springframework.data.jpa.repository.Query(
+            "select s.id from UserSession s where s.userId = :userId and s.id <> :keep")
+    List<UUID> findIdsByUserIdExcept(@org.springframework.data.repository.query.Param("userId") UUID userId,
+            @org.springframework.data.repository.query.Param("keep") UUID keep);
+
+    @Modifying
+    @org.springframework.data.jpa.repository.Query("delete from UserSession s where s.id in :ids")
+    int deleteAllByIdsIfPresent(@org.springframework.data.repository.query.Param("ids") List<UUID> ids);
 }

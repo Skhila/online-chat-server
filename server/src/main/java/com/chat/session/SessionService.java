@@ -89,6 +89,37 @@ public class SessionService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public List<UserSession> listFor(UUID userId) {
+        return sessions.findByUserIdOrderByLastSeenAtDesc(userId);
+    }
+
+    /** Revokes a session only if it belongs to {@code userId}; false when absent or not the user's. */
+    @Transactional
+    public boolean revokeOwned(UUID userId, UUID sessionId) {
+        if (sessions.deleteByIdAndUserIdIfPresent(sessionId, userId) > 0) {
+            events.publishEvent(new SessionsRevokedEvent(userId, List.of(sessionId)));
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Deletes all of the user's sessions except {@code keepSessionId} (nullable) with one bulk statement and
+     * publishes a single {@link SessionsRevokedEvent} (none when nothing was deleted).
+     */
+    @Transactional
+    public List<UUID> revokeAllExcept(UUID userId, UUID keepSessionId) {
+        List<UUID> ids = keepSessionId == null
+                ? sessions.findIdsByUserId(userId)
+                : sessions.findIdsByUserIdExcept(userId, keepSessionId);
+        if (ids.isEmpty() || sessions.deleteAllByIdsIfPresent(ids) == 0) {
+            return List.of();
+        }
+        events.publishEvent(new SessionsRevokedEvent(userId, ids));
+        return ids;
+    }
+
     /** Parses an IP literal without ever triggering a DNS lookup; anything else is stored as null. */
     static InetAddress parseIp(String ip) {
         if (ip == null || !(IPV4.matcher(ip).matches() || IPV6.matcher(ip).matches())) {

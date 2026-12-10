@@ -53,6 +53,24 @@ public class GlobalExceptionHandler {
         return respond(ErrorCode.NOT_FOUND, "Not found", null);
     }
 
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    ResponseEntity<ApiError> handleTypeMismatch(
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException e) {
+        return respond(ErrorCode.NOT_FOUND, "Not found", null);
+    }
+
+    @ExceptionHandler(org.springframework.web.bind.MissingServletRequestParameterException.class)
+    ResponseEntity<ApiError> handleMissingParam(
+            org.springframework.web.bind.MissingServletRequestParameterException e) {
+        return respond(ErrorCode.VALIDATION_FAILED, "Missing parameter: " + e.getParameterName(),
+                e.getParameterName());
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
+    ResponseEntity<ApiError> handleMediaType(org.springframework.web.HttpMediaTypeNotSupportedException e) {
+        return respond(ErrorCode.VALIDATION_FAILED, "Unsupported content type", null);
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<ApiError> handleOther(Exception e) {
         log.error("Unhandled exception: {}: {}", e.getClass().getName(), e.getMessage());
