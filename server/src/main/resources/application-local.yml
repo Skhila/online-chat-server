@@ -1,0 +1,6 @@
+# Local development only (docker compose activates it via APP_PROFILE, default local).
+# Parallel tracks own separate migration ranges (see CLAUDE.md), so a dev database
+# may already hold V2xx when a V1xx from another track arrives after a merge.
+spring:
+  flyway:
+    out-of-order: true
