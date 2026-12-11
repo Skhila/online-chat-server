@@ -1,0 +1,11 @@
+body { font-family: system-ui, sans-serif; margin: 0; color: #1a1a1a; }
+.auth-page { max-width: 360px; margin: 4rem auto; padding: 0 1rem; }
+.field { display: flex; flex-direction: column; margin-bottom: 0.75rem; }
+.field label { font-weight: 600; margin-bottom: 0.25rem; }
+.field input { padding: 0.4rem; }
+.check { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.75rem; }
+.error { color: #b00020; font-size: 0.875rem; margin-top: 0.25rem; }
+.muted { color: #666; }
+.topbar { display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 1rem; background: #f0f0f0; }
+.topbar nav { display: flex; gap: 1rem; align-items: center; }
+main { padding: 1rem; }
