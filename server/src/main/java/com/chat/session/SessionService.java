@@ -69,8 +69,10 @@ public class SessionService {
         }
         boolean refreshed = false;
         if (!now.isBefore(s.getLastSeenAt().plus(LAST_SEEN_GRANULARITY))) {
-            s.setLastSeenAt(now);
-            s.setExpiresAt(now.plus(props.sessionTtl()));
+            // Bulk UPDATE, not a dirty managed entity: a concurrent delete yields 0 rows (= unauthenticated), not a 500.
+            if (sessions.touch(s.getId(), now, now.plus(props.sessionTtl())) == 0) {
+                return Optional.empty();
+            }
             refreshed = true;
         }
         return Optional.of(new Authenticated(new AuthPrincipal(s.getUserId(), s.getId()), s.isPersistent(), refreshed));

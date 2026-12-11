@@ -19,6 +19,17 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
     @Modifying
     int deleteByExpiresAtLessThanEqual(Instant now);
 
+    /**
+     * Sliding refresh as one bulk statement: returns 0 (never throws) when the row was deleted concurrently (revoke,
+     * reset, cleanup), unlike a managed-entity UPDATE, which fails on the row count.
+     */
+    @Modifying
+    @org.springframework.data.jpa.repository.Query(
+            "update UserSession s set s.lastSeenAt = :now, s.expiresAt = :expiresAt where s.id = :id")
+    int touch(@org.springframework.data.repository.query.Param("id") java.util.UUID id,
+            @org.springframework.data.repository.query.Param("now") Instant now,
+            @org.springframework.data.repository.query.Param("expiresAt") Instant expiresAt);
+
     /** Bulk delete by id: idempotent, returns 0 (never throws) when the row is already gone. */
     @Modifying
     @org.springframework.data.jpa.repository.Query("delete from UserSession s where s.id = :id")
