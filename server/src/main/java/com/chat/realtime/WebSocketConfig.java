@@ -45,7 +45,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
-        registration.interceptors(registry.subscriptionTracker("/user" + SESSION_QUEUE));
+        registration.interceptors(new StompDestinationGuard(), registry.subscriptionTracker("/user" + SESSION_QUEUE));
     }
 
     @Override
