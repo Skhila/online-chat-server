@@ -34,7 +34,7 @@ it('renders the username read-only (R1.3 AC4)', () => {
 it('delete dialog names owned rooms and needs exact username (R1.11 AC7)', async () => {
   const user = userEvent.setup();
   const onDeleted = vi.fn();
-  render(<DeleteAccountDialog username="Alice" ownedRooms={['general', 'dev']} onDeleted={onDeleted} />);
+  render(<DeleteAccountDialog username="Alice" ownedRooms={['general', 'dev']} onDeleted={onDeleted} onCancel={vi.fn()} />);
   expect(screen.getByText('general')).toBeVisible();
   expect(screen.getByText('dev')).toBeVisible();
   const submit = screen.getByRole('button', { name: 'Delete my account' });
@@ -50,7 +50,7 @@ it('delete dialog names owned rooms and needs exact username (R1.11 AC7)', async
 });
 
 it('says the account owns no rooms when the list is empty', () => {
-  render(<DeleteAccountDialog username="Alice" ownedRooms={[]} onDeleted={vi.fn()} />);
+  render(<DeleteAccountDialog username="Alice" ownedRooms={[]} onDeleted={vi.fn()} onCancel={vi.fn()} />);
   expect(screen.getByText(/owns no rooms/i)).toBeVisible();
 });
 
@@ -84,4 +84,21 @@ it('after deleting the account clears local auth and lands on /sign-in', async (
   expect(apiFetch).toHaveBeenCalledWith('/api/me', { method: 'DELETE', json: { password: 'secret-pass', confirmation: 'Alice' } });
   expect(await screen.findByText('sign-in page')).toBeVisible();
   expect(clearLocal).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['the Cancel button', async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Cancel' }))],
+  ['Escape', async (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
+])('closes the delete dialog with %s and restores the trigger button', async (_how, close) => {
+  const user = userEvent.setup();
+  render(<MemoryRouter><ProfilePage /></MemoryRouter>);
+  await user.click(screen.getByRole('button', { name: 'Delete account' }));
+  expect(screen.getByRole('dialog')).toBeVisible();
+  await user.type(screen.getByLabelText('Password'), 'secret-pass');
+  await close(user);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  const trigger = screen.getByRole('button', { name: 'Delete account' });
+  expect(trigger).toBeVisible();
+  expect(trigger).toHaveFocus();
+  expect(apiFetch).not.toHaveBeenCalled();
 });
