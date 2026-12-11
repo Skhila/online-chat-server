@@ -39,6 +39,25 @@ export function ensureCsrf(): Promise<void> {
   return csrfPromise;
 }
 
+type UnauthorizedListener = () => void;
+const unauthorizedListeners = new Set<UnauthorizedListener>();
+
+/**
+ * Registers a callback for a 401 from any endpoint except those where 401 is an expected answer, not a lost
+ * session: the login attempt (INVALID_CREDENTIALS) and the boot `GET /api/me` probe. Returns the unsubscribe.
+ */
+export function onUnauthorized(listener: UnauthorizedListener): () => void {
+  unauthorizedListeners.add(listener);
+  return () => {
+    unauthorizedListeners.delete(listener);
+  };
+}
+
+function isExpected401(path: string, method: string): boolean {
+  const p = path.split('?')[0];
+  return (p === '/api/auth/login' && method === 'POST') || (p === '/api/me' && method === 'GET');
+}
+
 export async function apiFetch<T = void>(
   path: string,
   opts: { method?: string; json?: unknown } = {},
@@ -58,6 +77,10 @@ export async function apiFetch<T = void>(
     body: opts.json !== undefined ? JSON.stringify(opts.json) : undefined,
   });
   if (res.status === 204) return undefined as T;
+  if (res.status === 401 && !isExpected401(path, method)) {
+    // The session was revoked elsewhere or expired: let the auth state drop so routing goes to /sign-in.
+    unauthorizedListeners.forEach((l) => l());
+  }
   if (!res.ok) {
     let code = 'INTERNAL';
     let message = res.statusText || 'Request failed';

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { apiFetch, ApiError, type Me } from '../lib/api';
+import { apiFetch, ApiError, onUnauthorized, type Me } from '../lib/api';
 
 export type AuthState = {
   me: Me | null;
@@ -40,6 +40,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const clearLocal = useCallback(() => setMe(null), []);
+
+  // A 401 mid-session (revoked elsewhere, expired) drops local auth; RequireAuth then redirects to /sign-in.
+  useEffect(() => onUnauthorized(clearLocal), [clearLocal]);
 
   const value = useMemo(() => ({ me, loading, refresh, signOut, clearLocal }), [me, loading, refresh, signOut, clearLocal]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

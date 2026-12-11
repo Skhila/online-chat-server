@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { apiFetch, ApiError } from './api';
+import { apiFetch, ApiError, onUnauthorized } from './api';
 
 function res(status: number, body?: string, statusText = '') {
   return {
@@ -57,6 +57,49 @@ it('rejects a 400 envelope with ApiError carrying code and field', async () => {
   expect(err.code).toBe('WRONG_PASSWORD');
   expect(err.field).toBe('currentPassword');
   expect(err.message).toBe('Wrong password');
+});
+
+describe('onUnauthorized', () => {
+  const unauthenticated = JSON.stringify({ error: 'UNAUTHENTICATED', message: 'Authentication required', field: null });
+
+  it('fires on a 401 from an authenticated endpoint and still rejects', async () => {
+    const listener = vi.fn();
+    const off = onUnauthorized(listener);
+    try {
+      fetchMock.mockResolvedValue(res(401, unauthenticated));
+      await expect(apiFetch('/api/me/sessions')).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+      await expect(apiFetch('/api/me/sessions?except=current', { method: 'DELETE' })).rejects.toBeInstanceOf(ApiError);
+      await expect(apiFetch('/api/me', { method: 'DELETE', json: {} })).rejects.toBeInstanceOf(ApiError);
+      expect(listener).toHaveBeenCalledTimes(3);
+    } finally {
+      off();
+    }
+  });
+
+  it('does not fire for a failed login or the boot /api/me probe', async () => {
+    const listener = vi.fn();
+    const off = onUnauthorized(listener);
+    try {
+      fetchMock.mockResolvedValue(res(401, JSON.stringify({ error: 'INVALID_CREDENTIALS', message: 'Invalid', field: null })));
+      await expect(apiFetch('/api/auth/login', { method: 'POST', json: {} })).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
+      fetchMock.mockResolvedValue(res(401, unauthenticated));
+      await expect(apiFetch('/api/me')).rejects.toMatchObject({ status: 401 });
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      off();
+    }
+  });
+
+  it('does not fire on other errors, nor after unsubscribing', async () => {
+    const listener = vi.fn();
+    const off = onUnauthorized(listener);
+    fetchMock.mockResolvedValue(res(403, JSON.stringify({ error: 'FORBIDDEN', message: 'No', field: null })));
+    await expect(apiFetch('/api/x')).rejects.toBeInstanceOf(ApiError);
+    off();
+    fetchMock.mockResolvedValue(res(401, unauthenticated));
+    await expect(apiFetch('/api/x')).rejects.toBeInstanceOf(ApiError);
+    expect(listener).not.toHaveBeenCalled();
+  });
 });
 
 it('maps a non-JSON 500 body to ApiError INTERNAL', async () => {
