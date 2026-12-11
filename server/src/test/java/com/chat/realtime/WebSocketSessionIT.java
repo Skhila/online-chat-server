@@ -16,10 +16,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.converter.MappingJackson2MessageConverter;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -31,6 +33,7 @@ import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
+@Timeout(value = 60, unit = TimeUnit.SECONDS)
 class WebSocketSessionIT extends WebIntegrationTestBase {
 
     private static final Duration PRESENCE_BUDGET = Duration.ofSeconds(2);
@@ -92,8 +95,11 @@ class WebSocketSessionIT extends WebIntegrationTestBase {
         return c;
     }
 
-    private static void assertClosedWithinBudget(Tab t) {
-        await().atMost(PRESENCE_BUDGET).until(() -> t.closed().isDone());
+    /** Closed within PRESENCE_BUDGET measured from {@code startNanos} (taken before the revoking HTTP call). */
+    private static void assertClosedWithinBudget(Tab t, long startNanos) {
+        Duration remaining = PRESENCE_BUDGET.minus(Duration.ofNanos(System.nanoTime() - startNanos));
+        assertThat(remaining).as("budget already spent before waiting").isPositive();
+        await().atMost(remaining).until(() -> t.closed().isDone());
     }
 
     @Test
@@ -134,9 +140,10 @@ class WebSocketSessionIT extends WebIntegrationTestBase {
         Tab tabA = connect(a.sid(), BASE_URL);
         Tab tabB = connect(b.sid(), BASE_URL);
 
+        long start = System.nanoTime();
         a.logout();
 
-        assertClosedWithinBudget(tabA);
+        assertClosedWithinBudget(tabA, start);
         await().during(PRESENCE_BUDGET).atMost(PRESENCE_BUDGET.plusSeconds(1))
                 .until(() -> !tabB.closed().isDone() && tabB.session().isConnected());
         assertThat(registry.openCount(a.sessionId())).isZero();
@@ -151,10 +158,11 @@ class WebSocketSessionIT extends WebIntegrationTestBase {
         Tab tabA = connect(a.sid(), BASE_URL);
         Tab tabA2 = connect(a.sid(), BASE_URL);
 
+        long start = System.nanoTime();
         assertThat(b.delete("/api/me/sessions/" + a.sessionId()).statusCode()).isEqualTo(204);
 
-        assertClosedWithinBudget(tabA);
-        assertClosedWithinBudget(tabA2);
+        assertClosedWithinBudget(tabA, start);
+        assertClosedWithinBudget(tabA2, start);
         await().atMost(PRESENCE_BUDGET).until(() -> registry.openCount(a.sessionId()) == 0);
     }
 
@@ -171,11 +179,75 @@ class WebSocketSessionIT extends WebIntegrationTestBase {
                 .statusCode()).isEqualTo(202);
         await().atMost(Duration.ofSeconds(5)).until(() -> mailpit.count() == 1);
         String token = MailpitClient.extractToken(mailpit.latestTextTo(EMAIL));
+        long start = System.nanoTime();
         assertThat(anonymous.post("/api/auth/password/reset",
                 HttpAuthClient.json(Map.of("token", token, "newPassword", "new-password-1"))).statusCode()).isEqualTo(204);
 
-        assertClosedWithinBudget(tabA);
-        assertClosedWithinBudget(tabB);
+        assertClosedWithinBudget(tabA, start);
+        assertClosedWithinBudget(tabB, start);
+    }
+
+    /**
+     * Review fix: a socket whose send is stalled (another thread holds its send lock, as an in-flight write to a
+     * client that stopped reading would) must neither hold up the revoking HTTP request nor delay the other sockets.
+     */
+    @Test
+    void stalledSocketBlocksNeitherTheRequestNorOtherSockets() throws Exception {
+        MailpitClient mailpit = new MailpitClient(Containers.mailpitApi());
+        mailpit.clear();
+        registered();
+        HttpAuthClient a = signedIn();
+        HttpAuthClient b = signedIn();
+        Tab stalledTab = connect(a.sid(), BASE_URL);
+        Tab healthyTab = connect(b.sid(), BASE_URL);
+        List<Map<String, Object>> receivedByHealthy = subscribeToSessionQueue(healthyTab);
+        await().atMost(Duration.ofSeconds(2)).until(() -> registry.sessionQueueSubscriptions(b.sessionId()) == 1);
+
+        WsSessionRegistry.TrackedSession stalled =
+                (WsSessionRegistry.TrackedSession) registry.socketsOf(a.sessionId()).iterator().next();
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Thread staller = new Thread(() -> {
+            stalled.sendLock.lock();
+            try {
+                held.countDown();
+                release.await(30, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                stalled.sendLock.unlock();
+            }
+        }, "test-stalled-send");
+        staller.start();
+        try {
+            assertThat(held.await(5, TimeUnit.SECONDS)).isTrue();
+
+            HttpAuthClient anonymous = new HttpAuthClient(PORT);
+            anonymous.post("/api/auth/password/reset-request", HttpAuthClient.json(Map.of("email", EMAIL)));
+            await().atMost(Duration.ofSeconds(5)).until(() -> mailpit.count() == 1);
+            String token = MailpitClient.extractToken(mailpit.latestTextTo(EMAIL));
+
+            // One revocation event for both sessions (reset revokes every other session).
+            long start = System.nanoTime();
+            int status = anonymous.post("/api/auth/password/reset",
+                    HttpAuthClient.json(Map.of("token", token, "newPassword", "new-password-1"))).statusCode();
+            Duration requestTime = Duration.ofNanos(System.nanoTime() - start);
+
+            assertThat(status).isEqualTo(204);
+            // The request thread only enqueues: it never waits for the stalled socket's lock (1 s).
+            assertThat(requestTime).isLessThan(Duration.ofMillis(800));
+            assertClosedWithinBudget(healthyTab, start);
+            // Processed in parallel: the healthy socket closes while the stalled one is still waiting for its lock.
+            assertThat(stalledTab.closed()).isNotDone();
+            assertThat(healthyTab.events()).containsExactly("message", "closed");
+            assertThat(receivedByHealthy)
+                    .containsExactly(Map.of("type", "session.revoked", "sessionId", b.sessionId().toString()));
+            // The stalled socket is force-closed (without the lock) within the budget too.
+            assertClosedWithinBudget(stalledTab, start);
+        } finally {
+            release.countDown();
+            staller.join(5000);
+        }
     }
 
     @Test
@@ -209,9 +281,10 @@ class WebSocketSessionIT extends WebIntegrationTestBase {
                 registry.sessionQueueSubscriptions(a.sessionId()) == 1
                         && registry.sessionQueueSubscriptions(b.sessionId()) == 1);
 
+        long start = System.nanoTime();
         assertThat(b.delete("/api/me/sessions/" + a.sessionId()).statusCode()).isEqualTo(204);
 
-        assertClosedWithinBudget(tabA);
+        assertClosedWithinBudget(tabA, start);
         Map<String, Object> expected = Map.of("type", "session.revoked", "sessionId", a.sessionId().toString());
         // Deterministic order: the frame is written on A's socket before the close frame (ruling R3).
         assertThat(tabA.events()).containsExactly("message", "closed");
