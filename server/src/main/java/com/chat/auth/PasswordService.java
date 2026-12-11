@@ -21,10 +21,13 @@ public class PasswordService {
         this.encoder = encoder;
     }
 
-    /** Voluntary change (R1.8): never touches sessions. */
+    /**
+     * Voluntary change (R1.8): never touches sessions. Holds the user-row lock, so it cannot overwrite a concurrent
+     * deletion or reset (it sees their committed result and re-checks ACTIVE).
+     */
     @Transactional
     public void change(UUID userId, String currentPassword, String newPassword) {
-        AppUser user = users.findById(userId)
+        AppUser user = users.findByIdForUpdate(userId)
                 .orElseThrow(() -> new ApiException(ErrorCode.WRONG_PASSWORD, "currentPassword", "Current password is incorrect"));
         if (user.getStatus() != com.chat.user.UserStatus.ACTIVE || user.getPasswordHash() == null || !encoder.matches(currentPassword, user.getPasswordHash())) {
             throw new ApiException(ErrorCode.WRONG_PASSWORD, "currentPassword", "Current password is incorrect");

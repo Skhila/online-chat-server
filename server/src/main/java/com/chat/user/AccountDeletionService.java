@@ -25,10 +25,13 @@ public class AccountDeletionService {
         this.clock = clock;
     }
 
-    /** Verifies password and exact username, publishes {@link AccountDeletingEvent}, then tombstones (R1.11, R1.12). */
+    /**
+     * Verifies password and exact username, publishes {@link AccountDeletingEvent}, then tombstones (R1.11, R1.12).
+     * Holds the user-row lock, so no concurrent change, reset or login can write the row or add a session meanwhile.
+     */
     @Transactional
     public void delete(UUID userId, String password, String confirmation) {
-        AppUser user = users.findById(userId)
+        AppUser user = users.findByIdForUpdate(userId)
                 .filter(u -> u.getStatus() == UserStatus.ACTIVE)
                 .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHENTICATED, "Authentication required"));
         if (user.getPasswordHash() == null || password == null || !encoder.matches(password, user.getPasswordHash())) {

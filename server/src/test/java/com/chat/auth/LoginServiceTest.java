@@ -29,7 +29,8 @@ class LoginServiceTest {
 
         LoginThrottle throttle = new LoginThrottle(java.time.Clock.systemUTC(),
                 new com.chat.common.ChatProperties(null, null, 10, java.time.Duration.ofMinutes(15), null, null, null));
-        LoginService service = new LoginService(users, encoder, sessions, throttle);
+        LoginService service = new LoginService(users, encoder, sessions, throttle,
+                mock(org.springframework.transaction.PlatformTransactionManager.class));
 
         assertThatThrownBy(() -> service.login("Nobody@Example.com", "pw", false, "ua", "127.0.0.1"))
                 .isInstanceOfSatisfying(ApiException.class, e -> {

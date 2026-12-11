@@ -148,16 +148,19 @@ class AccountDeletionIT extends IntegrationTestBase {
     }
 
     @Test
-    void passwordChangeRejectedForNonActiveUser() throws Exception {
+    void sessionOfNonActiveUserIsRejectedByTheFilter() throws Exception {
         UUID id = AuthFixtures.register(mvc, EMAIL, "Alice", PW);
         Cookie sid = AuthFixtures.login(mvc, EMAIL, PW, false);
-        // keep hash but flip status, so only the status check can reject
+        // keep hash and session row but flip status: only the filter's ACTIVE check can reject
         jdbc.update("update app_user set status = 'DELETED' where id = ?", id);
-        // session still exists in the table (direct SQL), so the filter authenticates; the service must refuse
+        assertThat(sessions(id)).isEqualTo(1);
+        mvc.perform(get("/api/me/sessions").cookie(sid))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error").value("UNAUTHENTICATED"));
         mvc.perform(post("/api/auth/password/change").with(csrf()).cookie(sid).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"currentPassword\":\"" + PW + "\",\"newPassword\":\"another-pass-2\"}"))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("WRONG_PASSWORD"))
-                .andExpect(jsonPath("$.field").value("currentPassword"));
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error").value("UNAUTHENTICATED"));
+        assertThat(jdbc.queryForObject("select password_hash from app_user where id = ?", String.class, id))
+                .startsWith("$2");
     }
 
     @ParameterizedTest

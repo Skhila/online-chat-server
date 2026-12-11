@@ -66,15 +66,20 @@ public class PasswordResetService {
         if (token == null || token.isBlank()) {
             throw invalid();
         }
-        List<UUID> consumed = tokens.consume(SecureTokens.sha256(token), clock.instant());
-        if (consumed.isEmpty()) {
-            throw invalid();
-        }
-        UUID userId = consumed.get(0);
-        AppUser user = users.findById(userId)
+        byte[] hash = SecureTokens.sha256(token);
+        UUID userId = tokens.findUserIdByTokenHash(hash).orElseThrow(PasswordResetService::invalid);
+        String newHash = encoder.encode(newPassword);
+        // User-row lock first (same order as deletion: user, then tokens and sessions). It serializes with deletion,
+        // password change and login's session creation, so a login that checked the old password cannot add a
+        // session after revokeAllExcept below has listed the sessions.
+        AppUser user = users.findByIdForUpdate(userId)
                 .filter(u -> u.getStatus() == com.chat.user.UserStatus.ACTIVE)
                 .orElseThrow(PasswordResetService::invalid);
-        user.setPasswordHash(encoder.encode(newPassword));
+        List<UUID> consumed = tokens.consume(hash, clock.instant());
+        if (consumed.isEmpty() || !consumed.get(0).equals(userId)) {
+            throw invalid();
+        }
+        user.setPasswordHash(newHash);
         CreatedSession created = sessions.create(userId, false, userAgent, ip);
         sessions.revokeAllExcept(userId, created.sessionId());
         return created;

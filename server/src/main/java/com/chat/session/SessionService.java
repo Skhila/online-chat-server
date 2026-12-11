@@ -48,13 +48,16 @@ public class SessionService {
         return new CreatedSession(s.getId(), token, persistent);
     }
 
-    /** Looks up a session by the SHA-256 of its token. Any malformed token yields empty. */
+    /**
+     * Looks up a session by the SHA-256 of its token. Any malformed token, or a session whose user is not ACTIVE,
+     * yields empty.
+     */
     @Transactional
     public Optional<Authenticated> authenticate(String token) {
         if (token == null || !TOKEN_FORMAT.matcher(token).matches()) {
             return Optional.empty();
         }
-        Optional<UserSession> found = sessions.findByTokenHash(SecureTokens.sha256(token));
+        Optional<UserSession> found = sessions.findByTokenHashOfActiveUser(SecureTokens.sha256(token));
         if (found.isEmpty()) {
             return Optional.empty();
         }

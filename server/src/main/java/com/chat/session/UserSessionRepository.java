@@ -8,7 +8,13 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 
 public interface UserSessionRepository extends JpaRepository<UserSession, UUID> {
-    Optional<UserSession> findByTokenHash(byte[] tokenHash);
+    /**
+     * The session with this token hash, only if its user is ACTIVE: a session left behind by a deleted (or otherwise
+     * non-active) account never authenticates. Native: see UserRepository on the user_status enum.
+     */
+    @org.springframework.data.jpa.repository.Query(value = "select s.* from user_session s join app_user u on u.id = s.user_id "
+            + "where s.token_hash = :hash and u.status = 'ACTIVE'", nativeQuery = true)
+    Optional<UserSession> findByTokenHashOfActiveUser(@org.springframework.data.repository.query.Param("hash") byte[] tokenHash);
 
     @Modifying
     int deleteByExpiresAtLessThanEqual(Instant now);
