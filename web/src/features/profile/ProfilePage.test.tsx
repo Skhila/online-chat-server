@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { vi } from 'vitest';
 import { apiFetch } from '../../lib/api';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
@@ -14,11 +14,13 @@ vi.mock('../../lib/api', async () => {
   }
   return { apiFetch: vi.fn(), ApiError };
 });
+const clearLocal = vi.fn();
 vi.mock('../../app/AuthProvider', () => ({
-  useAuth: () => ({ me: { id: 'u', username: 'Alice', email: 'a@b.co', isSystemAdmin: false }, signOut: vi.fn(), refresh: vi.fn() }),
+  useAuth: () => ({ me: { id: 'u', username: 'Alice', email: 'a@b.co', isSystemAdmin: false }, signOut: vi.fn(), refresh: vi.fn(), clearLocal }),
 }));
 
 beforeEach(() => {
+  clearLocal.mockReset();
   vi.mocked(apiFetch).mockReset();
   vi.mocked(apiFetch).mockResolvedValue(undefined as never);
 });
@@ -63,4 +65,23 @@ it('change password posts current and new (R1.8)', async () => {
     method: 'POST',
     json: { currentPassword: 'old-password', newPassword: 'new-password1' },
   });
+});
+
+it('after deleting the account clears local auth and lands on /sign-in', async () => {
+  const user = userEvent.setup();
+  render(
+    <MemoryRouter initialEntries={['/profile']}>
+      <Routes>
+        <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/sign-in" element={<p>sign-in page</p>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  await user.click(screen.getByRole('button', { name: 'Delete account' }));
+  await user.type(screen.getByLabelText('Password'), 'secret-pass');
+  await user.type(screen.getByLabelText(/Type your username/), 'Alice');
+  await user.click(screen.getByRole('button', { name: 'Delete my account' }));
+  expect(apiFetch).toHaveBeenCalledWith('/api/me', { method: 'DELETE', json: { password: 'secret-pass', confirmation: 'Alice' } });
+  expect(await screen.findByText('sign-in page')).toBeVisible();
+  expect(clearLocal).toHaveBeenCalledTimes(1);
 });

@@ -6,6 +6,8 @@ export type AuthState = {
   loading: boolean;
   refresh(): Promise<void>;
   signOut(): Promise<void>;
+  /** Clears local auth state without calling the server. */
+  clearLocal(): void;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -37,7 +39,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refresh().catch(() => setLoading(false));
   }, [refresh]);
 
-  const value = useMemo(() => ({ me, loading, refresh, signOut }), [me, loading, refresh, signOut]);
+  const clearLocal = useCallback(() => setMe(null), []);
+
+  const value = useMemo(() => ({ me, loading, refresh, signOut, clearLocal }), [me, loading, refresh, signOut, clearLocal]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

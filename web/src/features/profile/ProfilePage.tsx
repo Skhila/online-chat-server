@@ -6,17 +6,14 @@ import { ChangePasswordForm } from './ChangePasswordForm';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
 
 export function ProfilePage() {
-  const { me, refresh } = useAuth();
+  const { me, clearLocal } = useAuth();
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState(false);
 
-  async function onDeleted() {
-    // The server already cleared the cookie; /api/me now yields 401, which sets me = null.
-    try {
-      await refresh();
-    } finally {
-      navigate('/sign-in', { replace: true });
-    }
+  function onDeleted() {
+    // The server already cleared the cookie; just drop local state, no further API call.
+    clearLocal();
+    navigate('/sign-in', { replace: true });
   }
 
   return (
