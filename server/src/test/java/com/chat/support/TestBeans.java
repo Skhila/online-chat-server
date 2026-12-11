@@ -1,6 +1,12 @@
 package com.chat.support;
 
+import com.chat.auth.ResetMailRequested;
 import com.chat.user.AccountDeletingEvent;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
@@ -24,6 +30,22 @@ public class TestBeans {
                 throw new IllegalStateException("test-induced deletion failure");
             }
         }
+    }
+
+    /** Test-only async listener: records the thread each reset-mail event is handled on (same path as the mailer). */
+    public static class AsyncThreadRecorder {
+        public static final List<String> threads = new CopyOnWriteArrayList<>();
+
+        @Async
+        @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+        void on(ResetMailRequested e) {
+            threads.add(Thread.currentThread().getName());
+        }
+    }
+
+    @Bean
+    AsyncThreadRecorder asyncThreadRecorder() {
+        return new AsyncThreadRecorder();
     }
 
     @Bean

@@ -23,8 +23,11 @@ public class ResetMailListener {
         this.props = props;
     }
 
-    /** Async so response timing cannot reveal whether the address is registered. Failures never reach the caller. */
-    @Async
+    /**
+     * Async so response timing cannot reveal whether the address is registered. Failures never reach the caller.
+     * Runs on the bounded async pool; when it is saturated the mail is dropped (logged), never queued unboundedly.
+     */
+    @Async(com.chat.config.AsyncSchedulingConfig.ASYNC_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void send(ResetMailRequested event) {
         try {
