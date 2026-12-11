@@ -88,6 +88,13 @@ class AccountDeletionIT extends IntegrationTestBase {
     void tombstoneRetainsNoCredentials() throws Exception {
         UUID id = AuthFixtures.register(mvc, EMAIL, "Alice", PW);
         Cookie sid = AuthFixtures.login(mvc, EMAIL, PW, false);
+        // a reset token exists before deletion, so the zero count afterwards is meaningful (inserted directly: a
+        // reset request would also queue an async mail that could land in a later test's mailbox)
+        jdbc.update("insert into password_reset_token (id, user_id, token_hash, created_at, expires_at) "
+                        + "values (?, ?, ?, now(), now() + interval '1 hour')",
+                UUID.randomUUID(), id, com.chat.common.SecureTokens.sha256(com.chat.common.SecureTokens.generate()));
+        assertThat(jdbc.queryForObject("select count(*) from password_reset_token where user_id = ?", Integer.class, id))
+                .isEqualTo(1);
         deleteMe(sid, PW, "Alice").andExpect(status().isNoContent());
         var row = jdbc.queryForMap(
                 "select status::text as st, email, password_hash, deleted_at from app_user where id = ?", id);
@@ -120,7 +127,12 @@ class AccountDeletionIT extends IntegrationTestBase {
                 .content("{\"email\":\"" + EMAIL + "\"}")).andExpect(status().isAccepted());
         await().atMost(Duration.ofSeconds(5)).until(() -> mailpit.count() == 1);
         String token = MailpitClient.extractToken(mailpit.latestTextTo(EMAIL));
+        assertThat(jdbc.queryForObject("select count(*) from password_reset_token where token_hash = ?", Integer.class,
+                com.chat.common.SecureTokens.sha256(token))).isEqualTo(1);
         deleteMe(sid, PW, "Alice").andExpect(status().isNoContent());
+        // the deletion listener removed the token row itself (R1.12 AC2), not just made it fail the ACTIVE check
+        assertThat(jdbc.queryForObject("select count(*) from password_reset_token where token_hash = ?", Integer.class,
+                com.chat.common.SecureTokens.sha256(token))).isZero();
         reset(token).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_RESET_TOKEN"));
     }
 
