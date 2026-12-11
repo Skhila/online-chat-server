@@ -1,4 +1,4 @@
-import { validateRegistration } from './validation';
+import { validatePassword, validateRegistration } from './validation';
 
 const ok = { email: 'a@b.co', username: 'abc', password: 'password1', confirm: 'password1' };
 
@@ -19,3 +19,13 @@ it('rejects short passwords and bad emails', () => {
 
 it('accepts a valid form', () =>
   expect(validateRegistration({ email: 'a@b.co', username: 'a.b-c_9', password: 'password', confirm: 'password' })).toEqual({}));
+
+describe('validatePassword', () => {
+  it('accepts a valid password', () => expect(validatePassword('password1')).toBeUndefined());
+  it('rejects short passwords', () => expect(validatePassword('short')).toMatch(/at least 8/));
+  it('rejects over 72 UTF-8 bytes', () => expect(validatePassword('é'.repeat(37))).toMatch(/72/));
+  it('checks confirm only when given', () => {
+    expect(validatePassword('password1', 'password2')).toMatch(/do not match/i);
+    expect(validatePassword('password1', 'password1')).toBeUndefined();
+  });
+});

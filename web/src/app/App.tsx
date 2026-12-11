@@ -7,6 +7,8 @@ import { ForgotPasswordPage } from '../features/auth/ForgotPasswordPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
 import { SignInPage } from '../features/auth/SignInPage';
+import { ProfilePage } from '../features/profile/ProfilePage';
+import { SessionsPage } from '../features/sessions/SessionsPage';
 
 function Placeholder({ title }: { title: string }) {
   return (
@@ -25,8 +27,8 @@ export function App() {
         <Route path="/forgot-password" element={<RedirectIfAuthenticated><ForgotPasswordPage /></RedirectIfAuthenticated>} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/" element={<RequireAuth><Placeholder title="Chat" /></RequireAuth>} />
-        <Route path="/sessions" element={<RequireAuth><Placeholder title="Sessions" /></RequireAuth>} />
-        <Route path="/profile" element={<RequireAuth><Placeholder title="Profile" /></RequireAuth>} />
+        <Route path="/sessions" element={<RequireAuth><SessionsPage /></RequireAuth>} />
+        <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
       </Routes>
     </AuthProvider>
   );

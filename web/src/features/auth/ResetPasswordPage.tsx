@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../app/AuthProvider';
 import { apiFetch, ApiError } from '../../lib/api';
 import { TextField } from './TextField';
-import { validateRegistration } from './validation';
+import { validatePassword } from './validation';
 
 export function ResetPasswordPage() {
   const [params] = useSearchParams();
@@ -19,8 +19,8 @@ export function ResetPasswordPage() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setFormError(null);
-    const found = validateRegistration({ email: 'x@x.xx', username: 'xxx', password, confirm });
-    const next = { password: found.password, confirm: found.confirm };
+    const passwordError = validatePassword(password);
+    const next = { password: passwordError, confirm: passwordError ? undefined : validatePassword(password, confirm) };
     setErrors(next);
     if (next.password || next.confirm) return;
     setBusy(true);
